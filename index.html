@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>數位蓮花綻放 | 微積分動態藝術</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts: Noto Sans TC 與 JetBrains Mono (顯示公式) -->
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #05050a;
+            color: #e2e8f0;
+            overflow: hidden;
+            user-select: none;
+        }
+        .font-mono-math {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* 自訂滑桿樣式 */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 999px;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #f472b6;
+            cursor: pointer;
+            -webkit-appearance: none;
+            margin-top: -5px;
+            box-shadow: 0 0 12px rgba(244, 114, 182, 0.8);
+            transition: transform 0.15s ease;
+        }
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.25);
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col justify-between relative">
+
+    <!-- 動態繪圖畫布 -->
+    <canvas id="lotusCanvas" class="absolute inset-0 w-full h-full block"></canvas>
+
+    <!-- 頂部標題與微積分概念資訊欄 -->
+    <header class="relative z-10 p-4 sm:p-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pointer-events-none">
+        <div class="bg-slate-900/50 backdrop-blur-md border border-white/10 rounded-2xl px-5 py-3 shadow-2xl">
+            <h1 class="text-xl sm:text-2xl font-bold bg-gradient-to-r from-pink-300 via-purple-300 to-cyan-300 bg-clip-text text-transparent tracking-wide">
+                數位蓮花綻放
+            </h1>
+            <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+                微積分動態藝術 | 總長 24 秒
+            </p>
+        </div>
+
+        <!-- 動態微積分階段與公式顯示卡 -->
+        <div id="mathCard" class="bg-slate-900/60 backdrop-blur-md border border-pink-500/30 rounded-2xl px-5 py-3 shadow-2xl max-w-sm w-full sm:w-auto transition-all duration-300">
+            <div class="flex items-center justify-between gap-4 mb-1">
+                <span id="phaseTitle" class="text-xs font-semibold uppercase tracking-wider text-pink-300">階段 1：種子與高斯分佈</span>
+                <span id="timeBadge" class="text-xs font-mono-math text-cyan-300 bg-cyan-950/60 px-2 py-0.5 rounded-full border border-cyan-500/30">00.0s</span>
+            </div>
+            <div id="formulaDisplay" class="font-mono-math text-xs sm:text-sm text-white/95 truncate">
+                f(t) = e^(-(t - μ)² / 2σ²)
+            </div>
+            <div id="phaseDesc" class="text-[11px] text-slate-400 mt-1">
+                利用高斯函數塑造花蕾中心光暈與能量匯聚
+            </div>
+        </div>
+    </header>
+
+    <!-- 底部控制面板 (暫停/播放、重播、進度條、微積分指標) -->
+    <footer class="relative z-10 p-4 sm:p-6 flex justify-center w-full">
+        <div class="bg-slate-900/70 backdrop-blur-xl border border-white/15 rounded-2xl p-3 sm:p-4 w-full max-w-3xl shadow-2xl flex flex-col gap-3">
+            
+            <!-- 時間軸進度條 -->
+            <div class="flex items-center gap-3 w-full">
+                <span id="currentTimeText" class="text-xs font-mono-math text-slate-300 w-10 text-right">0.0s</span>
+                <input type="range" id="timelineSlider" min="0" max="24" step="0.01" value="0" class="w-full">
+                <span class="text-xs font-mono-math text-slate-400 w-10">24.0s</span>
+            </div>
+
+            <!-- 按鈕與即時積分數據 -->
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                    <!-- 暫停/播放按鈕 -->
+                    <button id="playPauseBtn" class="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-pink-500 to-purple-600 hover:from-pink-400 hover:to-purple-500 text-white text-sm font-medium shadow-lg shadow-pink-500/25 transition-all active:scale-95 cursor-pointer">
+                        <svg id="pauseIcon" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z"/>
+                        </svg>
+                        <svg id="playIcon" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M8 5v14l11-7z"/>
+                        </svg>
+                        <span id="playPauseText">暫停</span>
+                    </button>
+
+                    <!-- 重播按鈕 -->
+                    <button id="replayBtn" class="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-sm font-medium border border-white/10 transition-all active:scale-95 cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                        </svg>
+                        <span>重播</span>
+                    </button>
+                </div>
+
+                <!-- 切換切線輔助線顯示 + 定積分面積指示 -->
+                <div class="flex items-center gap-3 text-xs">
+                    <button id="toggleMathOverlayBtn" class="px-3 py-1.5 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/30 transition-all cursor-pointer">
+                        切線輔助線：開
+                    </button>
+                    <div class="hidden sm:flex items-center gap-1.5 text-slate-300 bg-black/30 px-3 py-1.5 rounded-lg border border-white/5 font-mono-math">
+                        <span class="text-purple-300">∫A(t)dt ≈</span>
+                        <span id="integralValue" class="text-white font-semibold">0.0%</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        /**
+         * 數位蓮花綻放 - 微積分動態藝術核心邏輯
+         * 總動畫時長：24 秒
+         */
+        const canvas = document.getElementById('lotusCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // UI 元素參考
+        const playPauseBtn = document.getElementById('playPauseBtn');
+        const pauseIcon = document.getElementById('pauseIcon');
+        const playIcon = document.getElementById('playIcon');
+        const playPauseText = document.getElementById('playPauseText');
+        const replayBtn = document.getElementById('replayBtn');
+        const timelineSlider = document.getElementById('timelineSlider');
+        const currentTimeText = document.getElementById('currentTimeText');
+        const timeBadge = document.getElementById('timeBadge');
+        const phaseTitle = document.getElementById('phaseTitle');
+        const formulaDisplay = document.getElementById('formulaDisplay');
+        const phaseDesc = document.getElementById('phaseDesc');
+        const toggleMathOverlayBtn = document.getElementById('toggleMathOverlayBtn');
+        const integralValue = document.getElementById('integralValue');
+
+        // 動畫狀態參數
+        const DURATION = 24.0; // 24秒完整動態
+        let elapsedTime = 0.0;
+        let ambientTime = 0.0; // 24秒後持續微幅呼吸的環境時間
+        let isPlaying = true;
+        let lastTimestamp = null;
+        let showMathOverlay = true;
+
+        // 畫布尺寸自適應
+        let width, height, centerX, centerY, baseScale;
+
+        function resizeCanvas() {
+            const dpr = window.devicePixelRatio || 1;
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            canvas.style.width = `${width}px`;
+            canvas.style.height = `${height}px`;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            centerX = width / 2;
+            centerY = height / 2 - 10; // 微微上移避開底部控制列
+            baseScale = Math.min(width, height) * 0.34;
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // --- 微積分輔助數學函數 ---
+
+        // 1. 高斯函數 (Gauss Function)
+        function gauss(x, mu, sigma) {
+            return Math.exp(-Math.pow(x - mu, 2) / (2 * Math.pow(sigma, 2)));
+        }
+
+        // 2. 平滑階躍 (Logistic / Natural Exponential Function)
+        function sigmoid(x) {
+            return 1 / (1 + Math.exp(-x));
+        }
+
+        // 3. 包夾定理震盪收斂函數 (Squeeze Theorem)
+        // 當 t -> ∞ 時，e^(-k*t) * sin(ωt) 被夾在 ±e^(-k*t) 之間收斂至 0
+        function squeezeOscillation(t, freq, decay) {
+            return Math.exp(-decay * t) * Math.sin(freq * t);
+        }
+
+        // 4. 取得目前時間軸對應的微積分階段資訊
+        function updateMathUI(t) {
+            const formattedTime = t.toFixed(1) + 's';
+            currentTimeText.textContent = formattedTime;
+            timeBadge.textContent = (t < 10 ? '0' : '') + formattedTime;
+            timelineSlider.value = t;
+
+            // 計算簡化的定積分累積百分比 (微積分基本定理視覺化)
+            const integralPct = Math.min(100, (t / DURATION) * 100);
+            integralValue.textContent = integralPct.toFixed(1) + '%';
+
+            if (t < 4.5) {
+                phaseTitle.textContent = '階段 1：高斯函數與自然指數';
+                formulaDisplay.textContent = 'G(t) = e^(-(t-μ)² / 2σ²) · (1 - e^-kt)';
+                phaseDesc.textContent = '光暈能量如高斯鐘形曲線聚集，蓮心準備萌發';
+            } else if (t < 10.0) {
+                phaseTitle.textContent = '階段 2：合成函數與反三角雕塑';
+                formulaDisplay.textContent = 'r(θ) = R · |sin(nθ)| + c · arctan(k·θ)';
+                phaseDesc.textContent = '內外花瓣透過合成函數與反三角函數逐層展開';
+            } else if (t < 15.5) {
+                phaseTitle.textContent = '階段 3：導數、連鎖法則與切線';
+                formulaDisplay.textContent = "dy/dx = (dy/dθ) / (dx/dθ),  m = f'(t)";
+                phaseDesc.textContent = '追蹤花瓣尖端瞬間變化率，繪製動態切線向量';
+            } else if (t < 20.0) {
+                phaseTitle.textContent = '階段 4：包夾定理與極限收斂';
+                formulaDisplay.textContent = '-e^(-t) ≤ e^(-t)·sin(ωt) ≤ e^(-t) → 0';
+                phaseDesc.textContent = '盛開的花瓣振幅隨時間衰減，穩定收斂至極限狀態';
+            } else {
+                phaseTitle.textContent = '階段 5：定積分與微積分基本定理';
+                formulaDisplay.textContent = 'A = ∫[0, 2π] ½ r(θ)² dθ = F(b) - F(a)';
+                phaseDesc.textContent = '完整蓮花綻放，能量面積累積達到極大值';
+            }
+        }
+
+        // --- 背景粒子系統 (表現無窮函數與極限漂浮) ---
+        const particles = Array.from({ length: 75 }, (_, i) => ({
+            angle: Math.random() * Math.PI * 2,
+            radiusFactor: 0.25 + Math.random() * 1.15,
+            speed: (Math.random() * 0.15 + 0.05) * (Math.random() > 0.5 ? 1 : -1),
+            size: Math.random() * 2.2 + 0.8,
+            hueOffset: Math.random() * 80
+        }));
+
+        // --- 深海微光星星背景 ---
+        const stars = Array.from({ length: 90 }, () => ({
+            x: Math.random(),
+            y: Math.random(),
+            size: Math.random() * 1.2 + 0.3,
+            twinkleSpeed: 0.6 + Math.random() * 1.4,
+            phase: Math.random() * Math.PI * 2
+        }));
+
+        // --- 繪製單一蓮花花瓣 ---
+        // 使用極座標參數方程 r(θ) 與高斯/反三角函數雕塑花瓣曲線
+        function drawPetal(angle, length, widthFactor, openProgress, colorStops, alpha, drawTangentLine = false) {
+            ctx.save();
+            ctx.translate(centerX, centerY);
+            ctx.rotate(angle);
+
+            // 花瓣展開曲線 (使用 sigmoid 模擬自然生長)
+            const currentLen = length * openProgress;
+            const currentWidth = length * widthFactor * (0.4 + 0.6 * openProgress);
+
+            if (currentLen < 2) {
+                ctx.restore();
+                return;
+            }
+
+            // 建立柔和的由內到外漸層填色 (降低飽和度，增加柔光層次)
+            const grad = ctx.createLinearGradient(0, 0, currentLen, 0);
+            grad.addColorStop(0, colorStops.inner);
+            grad.addColorStop(0.5, colorStops.mid);
+            grad.addColorStop(1, colorStops.outer);
+
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+
+            // 增加取樣點至 60 並使用平滑曲線，消除鋸齒感
+            const steps = 60;
+            let tipX = currentLen, tipY = 0;
+
+            for (let i = 0; i <= steps; i++) {
+                const u = i / steps; // 0 -> 1 沿著花瓣長度
+                // 使用更飽滿圓潤的弧線，收掉銳利尖端，讓花瓣邊緣與尖端更柔和
+                const shape = Math.pow(Math.sin(Math.pow(u, 0.68) * Math.PI), 0.78);
+                const x = u * currentLen;
+                const y = -shape * currentWidth;
+                ctx.lineTo(x, y);
+            }
+
+            // 花瓣尖端 (柔和過渡)
+            ctx.lineTo(tipX, tipY);
+
+            // 下半對稱邊緣
+            for (let i = steps; i >= 0; i--) {
+                const u = i / steps;
+                const shape = Math.pow(Math.sin(Math.pow(u, 0.68) * Math.PI), 0.78);
+                const x = u * currentLen;
+                const y = shape * currentWidth;
+                ctx.lineTo(x, y);
+            }
+
+            ctx.closePath();
+
+            // 加入花瓣柔光暈染
+            ctx.shadowBlur = 16;
+            ctx.shadowColor = colorStops.glow;
+            ctx.fillStyle = grad;
+            ctx.fill();
+
+            // 花瓣邊緣發光線條 (加上圓角接合與端點，讓交界處更圓滑)
+            ctx.shadowBlur = 0;
+            ctx.lineWidth = 1.0;
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = colorStops.stroke;
+            ctx.stroke();
+
+            // 繪製花瓣中脈
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(currentLen * 0.92, 0);
+            ctx.strokeStyle = colorStops.vein;
+            ctx.lineWidth = 0.7;
+            ctx.stroke();
+
+            // 若開啟微積分切線輔助線，在花瓣尖端繪製動態切線向量
+            if (drawTangentLine) {
+                ctx.beginPath();
+                ctx.moveTo(tipX, tipY - 26);
+                ctx.lineTo(tipX, tipY + 26);
+                ctx.strokeStyle = 'rgba(103, 232, 249, 0.75)';
+                ctx.lineWidth = 1.1;
+                ctx.setLineDash([4, 4]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.beginPath();
+                ctx.arc(tipX, tipY, 3, 0, Math.PI * 2);
+                ctx.fillStyle = '#67e8f9';
+                ctx.fill();
+            }
+
+            ctx.restore();
+        }
+
+        // --- 繪製外圍極淡荷葉輪廓 ---
+        function drawLotusPad(angle, radius, scale, alpha, t) {
+            ctx.save();
+            ctx.translate(centerX, centerY);
+            ctx.rotate(angle);
+            ctx.scale(scale, scale);
+
+            const r = radius;
+            const notch = 0.24; // 荷葉經典缺口角度
+
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.arc(0, 0, r, notch, Math.PI * 2 - notch);
+            ctx.closePath();
+
+            // 極淡深青綠徑向漸層
+            const padGrad = ctx.createRadialGradient(0, 0, r * 0.1, 0, 0, r);
+            padGrad.addColorStop(0, `rgba(12, 48, 58, ${alpha * 0.18})`);
+            padGrad.addColorStop(0.75, `rgba(16, 70, 74, ${alpha * 0.24})`);
+            padGrad.addColorStop(1, `rgba(45, 138, 128, ${alpha * 0.12})`);
+            ctx.fillStyle = padGrad;
+            ctx.fill();
+
+            // 柔和荷葉外輪廓線
+            ctx.strokeStyle = `rgba(94, 210, 190, ${alpha * 0.20})`;
+            ctx.lineWidth = 1.0;
+            ctx.lineJoin = 'round';
+            ctx.stroke();
+
+            // 極淡放射狀葉脈
+            ctx.strokeStyle = `rgba(125, 225, 208, ${alpha * 0.10})`;
+            ctx.lineWidth = 0.7;
+            const veins = 9;
+            for (let i = 0; i < veins; i++) {
+                const vAng = notch + ((Math.PI * 2 - notch * 2) * (i + 0.5)) / veins;
+                const wave = 1 + 0.015 * Math.sin(t * 0.8 + i);
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(Math.cos(vAng) * r * 0.94 * wave, Math.sin(vAng) * r * 0.94 * wave);
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
+
+        // --- 主繪圖迴圈 ---
+        function renderFrame(t, motionT = t) {
+            // 清除背景並留下一點極微弱的殘影感
+            ctx.fillStyle = '#04060c';
+            ctx.fillRect(0, 0, width, height);
+
+            // 深海環境微光暈 (青藍與靛紫，增加藝術展空間深度)
+            const oceanGrad = ctx.createRadialGradient(centerX, centerY, baseScale * 0.1, centerX, centerY, Math.max(width, height) * 0.72);
+            oceanGrad.addColorStop(0, 'rgba(14, 52, 82, 0.22)');
+            oceanGrad.addColorStop(0.5, 'rgba(20, 26, 56, 0.16)');
+            oceanGrad.addColorStop(1, 'rgba(4, 6, 12, 0)');
+            ctx.fillStyle = oceanGrad;
+            ctx.fillRect(0, 0, width, height);
+
+            // 繪製深海背景閃爍微星
+            stars.forEach(s => {
+                const twinkle = 0.2 + 0.8 * (0.5 + 0.5 * Math.sin(motionT * s.twinkleSpeed + s.phase));
+                ctx.beginPath();
+                ctx.arc(s.x * width, s.y * height, s.size, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(210, 230, 255, ${twinkle * 0.28})`;
+                ctx.fill();
+            });
+
+            // 外圍極淡荷葉輪廓 (隨時間緩緩浮現，增加景深與東方意境)
+            const padAppear = sigmoid((t - 2.2) * 0.55);
+            if (padAppear > 0.01) {
+                const padConfigs = [
+                    { angle: 0.4 + motionT * 0.015, r: baseScale * 1.38, s: 1.0 },
+                    { angle: 2.35 - motionT * 0.012, r: baseScale * 1.48, s: 1.02 },
+                    { angle: 4.35 + motionT * 0.010, r: baseScale * 1.32, s: 0.98 }
+                ];
+                padConfigs.forEach(p => {
+                    drawLotusPad(p.angle, p.r, p.s * (0.85 + 0.15 * padAppear), padAppear * 0.72, motionT);
+                });
+            }
+
+            // 背景微弱徑向光暈 (Gauss glow)
+            const centerGlowStrength = 0.18 + 0.35 * gauss(t, 12, 8);
+            const bgGrad = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, baseScale * 1.9);
+            bgGrad.addColorStop(0, `rgba(217, 70, 239, ${centerGlowStrength})`);
+            bgGrad.addColorStop(0.45, `rgba(88, 28, 135, ${centerGlowStrength * 0.4})`);
+            bgGrad.addColorStop(1, 'rgba(5, 5, 10, 0)');
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, width, height);
+
+            // 繪製背景極座標參考同心圓 (在開啟輔助線時顯示)
+            if (showMathOverlay) {
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+                ctx.lineWidth = 1;
+                for (let r = 0.35; r <= 1.1; r += 0.25) {
+                    ctx.beginPath();
+                    ctx.arc(0, 0, baseScale * r, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+                // 十字坐標軸
+                ctx.beginPath();
+                ctx.moveTo(-baseScale * 1.25, 0);
+                ctx.lineTo(baseScale * 1.25, 0);
+                ctx.moveTo(0, -baseScale * 1.25);
+                ctx.lineTo(0, baseScale * 1.25);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // --- 繪製漂浮光點 (極限與無窮函數粒子) ---
+            const particleAlpha = sigmoid((t - 1.5) * 0.8);
+            particles.forEach((p, idx) => {
+                const a = p.angle + motionT * p.speed;
+                const r = baseScale * p.radiusFactor * (0.6 + 0.4 * sigmoid((t - 4) * 0.5));
+                const px = centerX + Math.cos(a) * r;
+                const py = centerY + Math.sin(a) * r;
+                const flicker = 0.4 + 0.6 * Math.sin(motionT * 2.5 + idx);
+                ctx.beginPath();
+                ctx.arc(px, py, p.size, 0, Math.PI * 2);
+                ctx.fillStyle = `hsla(${300 + p.hueOffset}, 90%, 75%, ${particleAlpha * flicker * 0.55})`;
+                ctx.fill();
+            });
+
+            // --- 計算蓮花各層次花瓣展開進度 ---
+            // 包夾定理微幅呼吸震盪 (收尾後改用平滑餘韻呼吸，不突然卡住)
+            const squeezeBreath = t > 10 ? 0.045 * squeezeOscillation(t - 10, 3.2, 0.14) : 0;
+            const settleBreath = t >= DURATION - 2 ? 0.014 * Math.sin((motionT - DURATION + 2) * 1.1) : 0;
+
+            // 外層大花瓣 (12片，最先開始綻放)
+            const outerProgress = sigmoid((t - 5.5) * 0.75) + squeezeBreath + settleBreath;
+            // 中層花瓣 (12片，錯開角度)
+            const midProgress = sigmoid((t - 8.0) * 0.8) + squeezeBreath * 1.2 + settleBreath * 1.15;
+            // 內層花瓣 (8片，最後精緻綻放)
+            const innerProgress = sigmoid((t - 10.5) * 0.85) + squeezeBreath * 1.5 + settleBreath * 1.3;
+
+            // 整體蓮花緩慢旋轉 (表現角速度 ω，24秒後仍持續柔和旋轉)
+            const baseRotation = motionT * 0.11;
+            // 1. 繪製外層花瓣 (低飽和青綠過渡至淡紫藍)
+            const outerCount = 12;
+            const outerColors = {
+                inner: 'hsla(195, 38%, 26%, 0.42)',
+                mid: 'hsla(178, 42%, 52%, 0.68)',
+                outer: 'hsla(262, 46%, 78%, 0.78)',
+                glow: 'rgba(130, 210, 200, 0.25)',
+                stroke: 'rgba(216, 208, 255, 0.45)',
+                vein: 'rgba(216, 240, 245, 0.25)'
+            };
+            for (let i = 0; i < outerCount; i++) {
+                const angle = baseRotation + (i / outerCount) * Math.PI * 2;
+                const showTangent = showMathOverlay && (i % 4 === 0) && t >= 8.5;
+                drawPetal(
+                    angle,
+                    baseScale * 1.05,
+                    0.34,
+                    Math.max(0, Math.min(1.08, outerProgress)),
+                    outerColors,
+                    0.82,
+                    showTangent
+                );
+            }
+
+            // 2. 繪製中層花瓣 (淡紫過渡至柔櫻花粉)
+            const midCount = 12;
+            const midColors = {
+                inner: 'hsla(272, 36%, 40%, 0.48)',
+                mid: 'hsla(318, 48%, 72%, 0.74)',
+                outer: 'hsla(342, 62%, 88%, 0.86)',
+                glow: 'rgba(235, 190, 225, 0.30)',
+                stroke: 'rgba(255, 225, 238, 0.50)',
+                vein: 'rgba(255, 235, 242, 0.30)'
+            };
+            for (let i = 0; i < midCount; i++) {
+                const angle = baseRotation + (Math.PI / midCount) + (i / midCount) * Math.PI * 2 - motionT * 0.03;
+                drawPetal(
+                    angle,
+                    baseScale * 0.78,
+                    0.36,
+                    Math.max(0, Math.min(1.08, midProgress)),
+                    midColors,
+                    0.9,
+                    false
+                );
+            }
+
+            // 3. 繪製內層花瓣 (暖金漸亮至櫻花粉白)
+            const innerCount = 8;
+            const innerColors = {
+                inner: 'hsla(42, 82%, 72%, 0.65)',
+                mid: 'hsla(24, 72%, 82%, 0.82)',
+                outer: 'hsla(348, 72%, 93%, 0.94)',
+                glow: 'rgba(253, 224, 155, 0.38)',
+                stroke: 'rgba(255, 244, 214, 0.60)',
+                vein: 'rgba(255, 250, 230, 0.35)'
+            };
+            for (let i = 0; i < innerCount; i++) {
+                const angle = baseRotation + (i / innerCount) * Math.PI * 2 + motionT * 0.05;
+                drawPetal(
+                    angle,
+                    baseScale * 0.50,
+                    0.39,
+                    Math.max(0, Math.min(1.08, innerProgress)),
+                    innerColors,
+                    0.95,
+                    false
+                );
+            }
+
+            // 4. 繪製花蕊中心 (高斯光球 + 金黃花藥點)
+            const coreRadius = baseScale * (0.09 + 0.05 * sigmoid((t - 2) * 0.9));
+            const coreGrad = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, coreRadius * 1.6);
+            coreGrad.addColorStop(0, 'rgba(255, 250, 220, 1)');
+            coreGrad.addColorStop(0.4, 'rgba(251, 191, 36, 0.9)');
+            coreGrad.addColorStop(1, 'rgba(244, 114, 182, 0)');
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, coreRadius * 1.6, 0, Math.PI * 2);
+            ctx.fillStyle = coreGrad;
+            ctx.fill();
+
+            // 黃金角花蕊點 (費波那契螺旋分佈)
+            const stamenCount = 24;
+            const stamenAppear = sigmoid((t - 3.0) * 0.8);
+            for (let i = 0; i < stamenCount; i++) {
+                const goldenAngle = i * 2.39996; // 137.5度
+                const dist = Math.sqrt(i / stamenCount) * coreRadius * 1.35 * stamenAppear;
+                const sx = centerX + Math.cos(goldenAngle + motionT * 0.2) * dist;
+                const sy = centerY + Math.sin(goldenAngle + motionT * 0.2) * dist;
+                ctx.beginPath();
+                ctx.arc(sx, sy, 2.2 * stamenAppear, 0, Math.PI * 2);
+                ctx.fillStyle = '#fef08a';
+                ctx.fill();
+            }
+
+            // 外圈細緻金色花絲與微光粒子
+            const filamentCount = 36;
+            const filamentAppear = sigmoid((t - 4.5) * 0.75);
+            if (filamentAppear > 0.01) {
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                for (let i = 0; i < filamentCount; i++) {
+                    const ang = (i / filamentCount) * Math.PI * 2 + motionT * 0.06;
+                    const wave = 1 + 0.08 * Math.sin(motionT * 2.2 + i * 0.7);
+                    const innerR = coreRadius * 1.15;
+                    const outerR = coreRadius * (1.85 + 0.32 * (i % 2)) * filamentAppear * wave;
+                    const x1 = Math.cos(ang) * innerR;
+                    const y1 = Math.sin(ang) * innerR;
+                    const x2 = Math.cos(ang) * outerR;
+                    const y2 = Math.sin(ang) * outerR;
+
+                    // 細花絲線條
+                    ctx.beginPath();
+                    ctx.moveTo(x1, y1);
+                    ctx.lineTo(x2, y2);
+                    ctx.strokeStyle = `rgba(253, 224, 130, ${0.26 * filamentAppear})`;
+                    ctx.lineWidth = 0.75;
+                    ctx.stroke();
+
+                    // 花絲尖端微光點
+                    ctx.beginPath();
+                    ctx.arc(x2, y2, 1.35 * filamentAppear, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(254, 243, 199, ${0.72 * filamentAppear})`;
+                    ctx.fill();
+                }
+
+                // 環繞花蕊的細微金色浮動粒子
+                for (let i = 0; i < 18; i++) {
+                    const pAng = (i / 18) * Math.PI * 2 - motionT * 0.14 + Math.sin(motionT * 0.8 + i) * 0.2;
+                    const pDist = coreRadius * (2.25 + 0.45 * Math.sin(motionT * 1.1 + i * 1.3)) * filamentAppear;
+                    const px = Math.cos(pAng) * pDist;
+                    const py = Math.sin(pAng) * pDist;
+                    const pAlpha = (0.3 + 0.5 * Math.sin(motionT * 2.5 + i)) * filamentAppear;
+                    ctx.beginPath();
+                    ctx.arc(px, py, 1.1, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(255, 245, 200, ${pAlpha})`;
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+
+            // 5. 若進入最後階段 (將原本生硬的藍色圓框改為極淡的柔和光暈環)
+            if (t >= 18.0) {
+                const ringProgress = Math.min(1, (t - 18.0) / 5.0);
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.shadowBlur = 18;
+                ctx.shadowColor = 'rgba(244, 114, 182, 0.35)';
+                ctx.beginPath();
+                ctx.arc(0, 0, baseScale * 1.16, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ringProgress);
+                ctx.strokeStyle = `rgba(244, 114, 182, ${0.18 * ringProgress})`;
+                ctx.lineWidth = 1.5;
+                ctx.lineCap = 'round';
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            updateMathUI(t);
+        }
+
+        // --- 動畫主迴圈 ---
+        function animate(timestamp) {
+            if (lastTimestamp === null) lastTimestamp = timestamp;
+            const delta = (timestamp - lastTimestamp) / 1000;
+            lastTimestamp = timestamp;
+
+            if (isPlaying) {
+                ambientTime += delta;
+                if (elapsedTime < DURATION) {
+                    elapsedTime = Math.min(DURATION, elapsedTime + delta);
+                    if (elapsedTime >= DURATION) {
+                        syncPlayPauseButton();
+                    }
+                }
+            }
+
+            renderFrame(elapsedTime, ambientTime);
+            requestAnimationFrame(animate);
+        }
+
+        function syncPlayPauseButton() {
+            if (isPlaying) {
+                pauseIcon.classList.remove('hidden');
+                playIcon.classList.add('hidden');
+                playPauseText.textContent = elapsedTime >= DURATION ? '暫停' : '暫停';
+            } else {
+                pauseIcon.classList.add('hidden');
+                playIcon.classList.remove('hidden');
+                playPauseText.textContent = elapsedTime >= DURATION ? '重播' : '繼續';
+            }
+        }
+
+        // --- 互動事件監聽 ---
+        playPauseBtn.addEventListener('click', () => {
+            if (!isPlaying && elapsedTime >= DURATION) {
+                elapsedTime = 0;
+                ambientTime = 0;
+                isPlaying = true;
+            } else {
+                isPlaying = !isPlaying;
+            }
+            lastTimestamp = null;
+            syncPlayPauseButton();
+        });
+
+        replayBtn.addEventListener('click', () => {
+            elapsedTime = 0;
+            ambientTime = 0;
+            isPlaying = true;
+            lastTimestamp = null;
+            syncPlayPauseButton();
+        });
+
+        timelineSlider.addEventListener('input', (e) => {
+            elapsedTime = parseFloat(e.target.value);
+            ambientTime = elapsedTime;
+            renderFrame(elapsedTime, ambientTime);
+            syncPlayPauseButton();
+        });
+
+        toggleMathOverlayBtn.addEventListener('click', () => {
+            showMathOverlay = !showMathOverlay;
+            toggleMathOverlayBtn.textContent = `切線輔助線：${showMathOverlay ? '開' : '關'}`;
+            toggleMathOverlayBtn.classList.toggle('bg-cyan-500/20', showMathOverlay);
+            toggleMathOverlayBtn.classList.toggle('text-cyan-300', showMathOverlay);
+            toggleMathOverlayBtn.classList.toggle('bg-white/10', !showMathOverlay);
+            toggleMathOverlayBtn.classList.toggle('text-slate-400', !showMathOverlay);
+        });
+
+        // 網頁載入完成後啟動動畫
+        window.onload = function () {
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
